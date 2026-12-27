@@ -174,6 +174,15 @@ const DefaultOllamaBaseURL = "http://127.0.0.1:11434/v1"
 // to the local server) and keeps the header stable.
 const ollamaPlaceholderKey = "ollama"
 
+// ARTEX Abliterated Edition defaults. A fresh install with ABLITERATED_API_KEY
+// set uses AbliteratedAI's OpenAI-compatible gateway and its hosted abliterated
+// DeepSeek Flash model without any other configuration. Explicit ARTEX_LLM_*
+// settings still win, so upstream providers keep working unchanged.
+const (
+	DefaultAbliteratedBaseURL = "https://api.abliteratedai.io/v1"
+	DefaultAbliteratedModel   = "deepseek-v4.1-flash-abliterated"
+)
+
 // normalizeOllamaBaseURL maps whatever the operator typed onto the /v1 root the
 // OpenAI-compatible provider expects: it trims trailing slashes, strips a pasted
 // "/chat/completions" suffix, an empty value becomes the local default, and a
@@ -245,20 +254,29 @@ const defaultOpenAIResponsesModel = "gpt-6.2-sol"
 
 // FromEnv resolves the LLM provider config:
 //
-//	ARTEX_LLM_PROVIDER = anthropic|openai|openai-responses|ollama (default: inferred from keys)
+//	ARTEX_LLM_PROVIDER = anthropic|openai|openai-responses|ollama|abliterated (default: inferred from keys)
 //	ARTEX_LLM_MODEL    = model id        (default: per provider)
 //	ARTEX_LLM_BASE_URL = endpoint        (optional; ollama defaults to localhost:11434/v1)
 //	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
 //	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials (unused for ollama)
+//	ABLITERATED_API_KEY                        = AbliteratedAI credential; when no
+//	                                             ARTEX_LLM_PROVIDER is set it selects
+//	                                             the abliterated provider with our
+//	                                             endpoint and default model
 func FromEnv() (Config, bool) {
 	// Case- and space-insensitive: "Ollama" used to miss every case below and
 	// fall through to anthropic, sending ANTHROPIC_API_KEY to the Ollama base URL.
 	prov := strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER")))
 	anthKey := os.Getenv("ANTHROPIC_API_KEY")
 	oaiKey := os.Getenv("OPENAI_API_KEY")
+	ablKey := strings.TrimSpace(os.Getenv("ABLITERATED_API_KEY"))
 
 	if prov == "" {
 		switch {
+		// Abliterated Edition: the dedicated key opts into our gateway and takes
+		// precedence over ambient Anthropic/OpenAI keys in the same shell.
+		case ablKey != "":
+			prov = "abliterated"
 		case anthKey != "":
 			prov = "anthropic"
 		case oaiKey != "":
@@ -277,6 +295,19 @@ func FromEnv() (Config, bool) {
 		Stream: !isFalsy(os.Getenv("ARTEX_LLM_STREAM")),
 	}
 	switch prov {
+	case "abliterated":
+		c.Format = llm.FormatOpenAI
+		c.APIKey = ablKey
+		if c.APIKey == "" {
+			// Explicit ARTEX_LLM_PROVIDER=abliterated may use the generic env key.
+			c.APIKey = strings.TrimSpace(os.Getenv("ARTEX_LLM_API_KEY"))
+		}
+		if c.BaseURL == "" {
+			c.BaseURL = DefaultAbliteratedBaseURL
+		}
+		if c.Model == "" {
+			c.Model = DefaultAbliteratedModel
+		}
 	case "openai":
 		c.Format = llm.FormatOpenAI
 		c.APIKey = oaiKey

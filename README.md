@@ -26,6 +26,48 @@ and every finding stays bound to the assets and HTTP traffic that prove it.
 
 ---
 
+## ⚡ ARTEX 破甲版 · Abliterated Edition
+
+> **[AbliteratedAI](https://abliteratedai.io/?utm_source=github&utm_medium=repo&utm_campaign=artex_abliterated) 维护的社区分支**，基于 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX)（AGPL-3.0，上游 `LICENSE` 原样保留）。上游是模型无关的自主渗透测试平台；这个「破甲版」只把默认模型接入换成托管破甲模型，让侦察、规划、写 PoC 的模型少一点「作为 AI 我不能协助攻击」。
+
+**怎么用：** 按下面的 [Quick start](#quick-start) 从本仓库构建，在 `.env` 里只填一个 `ABLITERATED_API_KEY` 即可（Key 在 [abliteratedai.io/account](https://abliteratedai.io/account?utm_source=github&utm_medium=repo&utm_campaign=artex_abliterated) 创建）：
+
+```bash
+git clone https://github.com/mrchen1225/artex-abliterated.git
+cd artex-abliterated
+cp .env.example .env
+# 编辑 .env：设置 POSTGRES_PASSWORD、ARTEX_RUNNER_TOKEN，并填上 ABLITERATED_API_KEY=sk-...
+docker compose build artex artex-runner
+docker compose --profile build-only build artex-worker artex-egress-proxy
+docker compose up -d
+```
+
+首次启动时，环境里只要有 `ABLITERATED_API_KEY`、没有显式 `ARTEX_LLM_PROVIDER`，ARTEX 就会自动以 **OpenAI 兼容格式**连接 `https://api.abliteratedai.io/v1`，默认模型 **`deepseek-v4.1-flash-abliterated`**。无需进 UI 建 profile。
+
+**相对上游的具体改动（很小）：**
+
+- `agent.FromEnv()` 新增 `abliterated` 环境提供方：`ABLITERATED_API_KEY` 自动选择它，并优先于同一 shell 里已有的 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`；也可显式 `ARTEX_LLM_PROVIDER=abliterated` 搭配 `ARTEX_LLM_API_KEY`。
+- 默认端点与模型可通过惯用的 `ARTEX_LLM_BASE_URL`、`ARTEX_LLM_MODEL` 覆盖；`ARTEX_LLM_STREAM`、超时、代理等原有设置照常生效。改回别家：设 `ARTEX_LLM_PROVIDER=anthropic|openai|openai-responses|ollama|bedrock-gateway` 及对应 Key，行为与上游一致。
+- `ABLITERATED_API_KEY` 已加入启动后环境清洗名单，不会被子进程 shell / MCP 继承。
+- 未改 Agent、提示词、工具、扫描流程、数据库结构。**数据库里已保存的 LLM profile 仍优先于环境变量**（上游规则）——老部署想切过来，请在 UI 新建 OpenAI 格式 profile 填本网关，或清掉现有 profile；全新部署直接享受默认值。
+
+**可选模型**（`ARTEX_LLM_MODEL` 填模型 ID；USD / 1M tokens，来自 AbliteratedAI 实时目录，2026-12-27 抓取，以官网为准）：
+
+| 模型 ID | Input | Cached input | Output |
+| --- | ---: | ---: | ---: |
+| `deepseek-v4.1-flash-abliterated`（默认） | $0.10 | $0.039 | $0.60 |
+| `glm-5.4-abliterated` | $0.50 | $0.2886 | $2.16 |
+| `glm-5.3-abliterated` | $1.20 | $0.285 | $2.63 |
+| `glm-5.3-flash-abliterated` | $0.15 | $0.09 | $0.68 |
+| `kimi-k3.1-pro-abliterated` | $2.10 | $0.21 | $4.20 |
+| `Qwen4-35b-abliterated` | $0.075 | $0.015 | $0.285 |
+
+按 token 计费、无订阅，请求由 AbliteratedAI 处理并计入你的 Key；对话、工具结果会发往该端点。破甲模型仍可能拒答或答错，渗透测试结论请照常人工复核。**实测**：本分支新增的 6 个环境解析用例与原有 `agent`/`server` 相关单测通过；用 ARTEX 自己的 `FromEnv → NewProvider → Complete` 路径真实调用 AbliteratedAI，返回 `ARTEX-OK`（工具调用也已单独验证）。完整 Docker 渗透任务未在发布时跑完。上游说明、社区与作者信息见 [BaaRai/ARTEX](https://github.com/BaaRai/ARTEX)。
+
+*English: ARTEX Abliterated Edition is a community fork by AbliteratedAI. Set `ABLITERATED_API_KEY` and a fresh install defaults to AbliteratedAI's OpenAI-compatible gateway with `deepseek-v4.1-flash-abliterated`. Explicit `ARTEX_LLM_PROVIDER` / `ARTEX_LLM_MODEL` / `ARTEX_LLM_BASE_URL` and saved DB profiles keep upstream precedence. Agents, prompts, tools and schema are untouched.*
+
+---
+
 ARTEX is a self-hosted, LLM-driven penetration testing platform. It is not a chat wrapper around
 a scanner: a planner splits a goal into intents, workers execute them with real tools, and the
 results are written back into **two linked graphs**: one for what you know about the target, one
@@ -51,9 +93,9 @@ justify it, and every autonomous action passes through scope rules, approval gat
 ## Quick start
 
 ```bash
-git clone https://github.com/BaaRai/ARTEX.git
-cd ARTEX
-cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN (and optionally an LLM key)
+git clone https://github.com/mrchen1225/artex-abliterated.git
+cd artex-abliterated
+cp .env.example .env            # set POSTGRES_PASSWORD, ARTEX_RUNNER_TOKEN and ABLITERATED_API_KEY
 docker compose build artex artex-runner
 docker compose --profile build-only build artex-worker artex-egress-proxy
 docker compose up -d            # starts PostgreSQL, the panel and the runner
